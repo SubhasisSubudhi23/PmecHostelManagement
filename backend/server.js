@@ -13,6 +13,14 @@ const Policy = require("./models/Policy");
 const Hostel = require("./models/Hostel");
 const Student = require("./models/Student");
 const Vendor = require("./models/Vendor");
+const User = require("./models/User");
+const Preference = require("./models/Preference");
+const Cancellation = require("./models/cancellation");
+const FoodCancel = require("./models/Foodcancel");
+const MonthlyBillEntry = require("./models/Monthlybillentry");
+const StudentBilling = require("./models/studentbilling");
+const StudentNotice = require("./models/studentnotice");
+const VendorFeedback = require("./models/vendorfeedback");
 
 const app = express();
 app.use(express.json());
@@ -89,102 +97,9 @@ mongoose.connect("mongodb://127.0.0.1:27017/adminDB")
   .catch(err => console.log(err));
 
 // studentDB → users, preferences, food cancels, billing
-const studentConnection = mongoose.createConnection(
-  "mongodb://127.0.0.1:27017/studentDB"
-);
+const studentConnection = mongoose.createConnection("mongodb://127.0.0.1:27017/studentDB");
 studentConnection.on("connected", () => console.log("Connected to studentDB"));
 
-// ============================================================
-// SCHEMAS & MODELS  (studentDB)
-// ============================================================
-
-const UserSchema = new mongoose.Schema({
-  email: String,
-  password: String,
-  fullName: String,
-  room: String,
-  hostel: String,
-  phone: String,
-  resetToken: String,
-  resetTokenExpiry: Date
-});
-const User = studentConnection.model("User", UserSchema);
-
-const PreferenceSchema = new mongoose.Schema({
-  studentId: { type: String, required: true },
-  preferences: {
-    mon: { breakfast: String, lunch: String, dinner: String },
-    tue: { breakfast: String, lunch: String, dinner: String },
-    wed: { breakfast: String, lunch: String, dinner: String },
-    thu: { breakfast: String, lunch: String, dinner: String },
-    fri: { breakfast: String, lunch: String, dinner: String },
-    sat: { breakfast: String, lunch: String, dinner: String },
-    sun: { breakfast: String, lunch: String, dinner: String }
-  }
-}, { timestamps: true });
-const Preference = studentConnection.model("Preference", PreferenceSchema);
-
-// ── FoodCancel: one doc per student, all entries in cancellations[] ──────────
-const CancellationEntrySchema = new mongoose.Schema({
-  fromDate:      { type: Date,   required: true },
-  toDate:        { type: Date,   required: true },
-  daysCancelled: { type: Number, required: true },
-  reason:        { type: String, enum: ["personal", "official"], required: true },
-  status:        { type: String, enum: ["approved", "pending", "rejected"], default: "approved" },
-  submittedAt:   { type: Date,   default: Date.now }
-});
-
-const FoodCancelSchema = new mongoose.Schema({
-  studentId: { type: String, required: true, unique: true },
-  name:    String,
-  regdNo:  String,
-  email:   String,
-  cancellations: [CancellationEntrySchema],
-  // Key = "YYYY-MM", Value = personal days used that month
-  monthlyUsage: { type: Map, of: Number, default: {} }
-}, { timestamps: true });
-const FoodCancel = studentConnection.model("FoodCancel", FoodCancelSchema);
-
-// ── StudentBilling: one doc per student, month-by-month bill history ─────────
-const MonthlyBillEntrySchema = new mongoose.Schema({
-  monthKey:      { type: String, required: true },
-  monthLabel:    { type: String, required: true },
-  totalMeals:    { type: Number, required: true },
-  amountPerMeal: { type: Number, default: 100 },
-  amountDue:     { type: Number, required: true },
-  updatedAt:     { type: Date,   default: Date.now }
-}, { _id: false });
-
-const StudentBillingSchema = new mongoose.Schema({
-  studentId:    { type: String, required: true, unique: true },
-  name:         String,
-  monthlyBills: [MonthlyBillEntrySchema]
-}, { timestamps: true });
-const StudentBilling = studentConnection.model("StudentBilling", StudentBillingSchema);
-
-// ── Student-facing notice schema (separate from admin Notice model) ───────────
-const StudentNoticeSchema = new mongoose.Schema({
-  title:     { type: String, required: true },
-  pdfUrl:    { type: String, required: true },
-  createdAt: { type: Date, default: Date.now }
-});
-const StudentNotice = studentConnection.model("StudentNotice", StudentNoticeSchema);
-
-// ── Vendor Feedback ──────────────────────────────────────────────────────────
-const VendorFeedbackSchema = new mongoose.Schema({
-  studentId: { type: String, required: true, unique: true },
-  name:  String,
-  month: Number,
-  year:  Number,
-  ratings: {
-    overall:     { type: Number, default: 0 },
-    foodQuality: { type: Number, default: 0 },
-    cleanliness: { type: Number, default: 0 },
-    behavior:    { type: Number, default: 0 }
-  },
-  comment: { type: String, default: "" }
-}, { timestamps: true });
-const VendorFeedback = studentConnection.model("VendorFeedback", VendorFeedbackSchema);
 
 // ============================================================
 // MULTER CONFIGS
@@ -192,19 +107,19 @@ const VendorFeedback = studentConnection.model("VendorFeedback", VendorFeedbackS
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, "uploads/"),
-  filename:    (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
+  filename: (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
 });
 const upload = multer({ storage });
 
 const vendorStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, "uploads/"),
-  filename:    (req, file, cb) => cb(null, "contract_" + Date.now() + path.extname(file.originalname))
+  filename: (req, file, cb) => cb(null, "contract_" + Date.now() + path.extname(file.originalname))
 });
 const vendorUpload = multer({ storage: vendorStorage });
 
 const menuStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, "uploads/"),
-  filename:    (req, file, cb) => cb(null, "menu_" + Date.now() + path.extname(file.originalname))
+  filename: (req, file, cb) => cb(null, "menu_" + Date.now() + path.extname(file.originalname))
 });
 const menuUpload = multer({ storage: menuStorage });
 
@@ -228,7 +143,7 @@ function isDateCancelled(date, cancellations) {
   return cancellations.some(c => {
     if (c.status !== "approved") return false;
     const from = new Date(c.fromDate); from.setHours(0, 0, 0, 0);
-    const to   = new Date(c.toDate);   to.setHours(0, 0, 0, 0);
+    const to = new Date(c.toDate); to.setHours(0, 0, 0, 0);
     return d >= from && d <= to;
   });
 }
@@ -244,8 +159,8 @@ async function computeMonthlyBill(studentId, year, month) {
   today.setHours(0, 0, 0, 0);
 
   const isCurrentMonth = (year === today.getFullYear() && month === today.getMonth());
-  const daysPassed     = isCurrentMonth ? today.getDate() : new Date(year, month + 1, 0).getDate();
-  const countUpTo      = isCurrentMonth ? today : new Date(year, month + 1, 0);
+  const daysPassed = isCurrentMonth ? today.getDate() : new Date(year, month + 1, 0).getDate();
+  const countUpTo = isCurrentMonth ? today : new Date(year, month + 1, 0);
   countUpTo.setHours(23, 59, 59, 999);
 
   const cancelDoc = await FoodCancel.findOne({ studentId });
@@ -256,9 +171,9 @@ async function computeMonthlyBill(studentId, year, month) {
       .filter(c => c.status === "approved" || (c.reason === "official" && c.status === "pending"))
       .forEach(c => {
         const from = new Date(c.fromDate); from.setHours(0, 0, 0, 0);
-        const to   = new Date(c.toDate);   to.setHours(0, 0, 0, 0);
+        const to = new Date(c.toDate); to.setHours(0, 0, 0, 0);
         const overlapStart = from > monthStart ? from : monthStart;
-        const overlapEnd   = to   < countUpTo  ? to   : countUpTo;
+        const overlapEnd = to < countUpTo ? to : countUpTo;
         if (overlapEnd >= overlapStart) {
           cancelledDays += Math.floor((overlapEnd - overlapStart) / (1000 * 60 * 60 * 24)) + 1;
         }
@@ -266,8 +181,8 @@ async function computeMonthlyBill(studentId, year, month) {
   }
 
   const totalMeals = Math.max(0, daysPassed - cancelledDays);
-  const mKey       = `${year}-${String(month + 1).padStart(2, "0")}`;
-  const mLabel     = monthStart.toLocaleString("default", { month: "long", year: "numeric" });
+  const mKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const mLabel = monthStart.toLocaleString("default", { month: "long", year: "numeric" });
 
   return { monthKey: mKey, monthLabel: mLabel, totalMeals, amountPerMeal: AMOUNT_PER_MEAL, amountDue: totalMeals * AMOUNT_PER_MEAL };
 }
@@ -275,7 +190,7 @@ async function computeMonthlyBill(studentId, year, month) {
 /** Upsert a monthly bill entry — same monthKey → replace, new → append */
 async function upsertMonthBill(studentId, name, billEntry) {
   const entry = { ...billEntry, updatedAt: new Date() };
-  const doc   = await StudentBilling.findOne({ studentId });
+  const doc = await StudentBilling.findOne({ studentId });
 
   if (!doc) {
     await StudentBilling.create({ studentId, name, monthlyBills: [entry] });
@@ -289,11 +204,11 @@ async function upsertMonthBill(studentId, name, billEntry) {
       { studentId, "monthlyBills.monthKey": billEntry.monthKey },
       {
         $set: {
-          "monthlyBills.$.monthLabel":    entry.monthLabel,
-          "monthlyBills.$.totalMeals":    entry.totalMeals,
+          "monthlyBills.$.monthLabel": entry.monthLabel,
+          "monthlyBills.$.totalMeals": entry.totalMeals,
           "monthlyBills.$.amountPerMeal": entry.amountPerMeal,
-          "monthlyBills.$.amountDue":     entry.amountDue,
-          "monthlyBills.$.updatedAt":     entry.updatedAt
+          "monthlyBills.$.amountDue": entry.amountDue,
+          "monthlyBills.$.updatedAt": entry.updatedAt
         }
       }
     );
@@ -424,11 +339,11 @@ app.post("/api/admin/hostels", menuUpload.single("messMenuImage"), async (req, r
 
     const hostel = new Hostel({
       name,
-      capacity:    parseInt(capacity) || 0,
+      capacity: parseInt(capacity) || 0,
       description,
-      wardens:     JSON.parse(wardens    || "[]"),
-      caretakers:  JSON.parse(caretakers || "[]"),
-      messVendor:  JSON.parse(messVendor || "{}"),
+      wardens: JSON.parse(wardens || "[]"),
+      caretakers: JSON.parse(caretakers || "[]"),
+      messVendor: JSON.parse(messVendor || "{}"),
       messMenuImage: req.file ? "/uploads/" + req.file.filename : null
     });
 
@@ -455,9 +370,9 @@ app.put("/api/admin/hostels/:id", menuUpload.single("messMenuImage"), async (req
     const { name, capacity, description, wardens, caretakers, messVendor } = req.body;
     const updateData = {
       name,
-      capacity:   parseInt(capacity) || 0,
+      capacity: parseInt(capacity) || 0,
       description,
-      wardens:    JSON.parse(wardens    || "[]"),
+      wardens: JSON.parse(wardens || "[]"),
       caretakers: JSON.parse(caretakers || "[]"),
       messVendor: JSON.parse(messVendor || "{}")
     };
@@ -489,7 +404,7 @@ app.delete("/api/admin/hostels/:id", async (req, res) => {
 app.post("/api/admin/add-notice", upload.single("attachment"), async (req, res) => {
   try {
     const newNotice = new Notice({
-      content:    req.body.content,
+      content: req.body.content,
       attachment: req.file ? req.file.filename : null
     });
     await newNotice.save();
@@ -533,12 +448,12 @@ app.post("/api/admin/add-student", async (req, res) => {
     await User.findOneAndUpdate(
       { email: req.body.email },
       {
-        email:    req.body.email,
+        email: req.body.email,
         password: req.body.password || "Password@123",
         fullName: req.body.name,
-        room:     req.body.room    || "",
-        hostel:   req.body.hostel  || "",
-        phone:    req.body.phone   || ""
+        room: req.body.room || "",
+        hostel: req.body.hostel || "",
+        phone: req.body.phone || ""
       },
       { upsert: true, new: true }
     );
@@ -558,7 +473,7 @@ app.post("/api/admin/import-students", upload.single("csvFile"), async (req, res
     if (!req.file) return res.status(400).json({ message: "No file uploaded" });
 
     const fileContent = require("fs").readFileSync(req.file.path, "utf8");
-    const records     = csv.parse(fileContent, { columns: true, skip_empty_lines: true, trim: true });
+    const records = csv.parse(fileContent, { columns: true, skip_empty_lines: true, trim: true });
 
     let added = 0, skipped = 0;
     const errors = [];
@@ -566,14 +481,14 @@ app.post("/api/admin/import-students", upload.single("csvFile"), async (req, res
     for (const row of records) {
       try {
         const student = new Student({
-          name:     row.name,
-          regNo:    row.regNo,
-          branch:   row.branch,
-          year:     row.year,
-          hostel:   row.hostel   || "",
-          room:     row.room     || "",
-          email:    row.email,
-          phone:    row.phone    || "",
+          name: row.name,
+          regNo: row.regNo,
+          branch: row.branch,
+          year: row.year,
+          hostel: row.hostel || "",
+          room: row.room || "",
+          email: row.email,
+          phone: row.phone || "",
           password: row.password || "Password@123"
         });
         await student.save();
@@ -611,17 +526,17 @@ app.get("/api/admin/students", async (req, res) => {
 app.put("/api/admin/update-student/:id", async (req, res) => {
   try {
     const oldStudent = await Student.findById(req.params.id);
-    const updated    = await Student.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updated = await Student.findByIdAndUpdate(req.params.id, req.body, { new: true });
 
     await User.findOneAndUpdate(
       { email: oldStudent.email },
       {
-        email:    req.body.email    || oldStudent.email,
+        email: req.body.email || oldStudent.email,
         password: req.body.password || oldStudent.password,
-        fullName: req.body.name     || oldStudent.name,
-        room:     req.body.room     || oldStudent.room,
-        hostel:   req.body.hostel   || oldStudent.hostel,
-        phone:    req.body.phone !== undefined ? req.body.phone : (oldStudent.phone || "")
+        fullName: req.body.name || oldStudent.name,
+        room: req.body.room || oldStudent.room,
+        hostel: req.body.hostel || oldStudent.hostel,
+        phone: req.body.phone !== undefined ? req.body.phone : (oldStudent.phone || "")
       },
       { upsert: true, new: true }
     );
@@ -745,9 +660,9 @@ app.get("/api/menu", async (req, res) => {
 app.get("/api/notices", async (req, res) => {
   try {
     const notices = await Notice.find().sort({ createdAt: -1 });
-    const mapped  = notices.map(n => ({
-      title:     n.content,
-      pdfUrl:    n.attachment ? `http://localhost:5000/uploads/${n.attachment}` : null,
+    const mapped = notices.map(n => ({
+      title: n.content,
+      pdfUrl: n.attachment ? `http://localhost:5000/uploads/${n.attachment}` : null,
       createdAt: n.createdAt
     }));
     res.json(mapped);
@@ -770,12 +685,12 @@ app.get("/api/student/profile", async (req, res) => {
   if (!user) return res.status(404).json({ error: "User not found" });
 
   res.json({
-    name:         user.fullName || user.email.split("@")[0],
-    fullName:     user.fullName || "--",
-    room:         user.room    || "--",
-    hostel:       user.hostel  || "--",
-    phone:        user.phone   || "--",
-    email:        user.email,
+    name: user.fullName || user.email.split("@")[0],
+    fullName: user.fullName || "--",
+    room: user.room || "--",
+    hostel: user.hostel || "--",
+    phone: user.phone || "--",
+    email: user.email,
     profileImage: ""
   });
 });
@@ -829,7 +744,7 @@ app.post("/api/student/cancel-request", async (req, res) => {
     }
 
     const from = new Date(fromDate); from.setHours(0, 0, 0, 0);
-    const to   = new Date(toDate);   to.setHours(0, 0, 0, 0);
+    const to = new Date(toDate); to.setHours(0, 0, 0, 0);
 
     if (to < from) return res.json({ success: false, message: "Invalid date range" });
 
@@ -861,10 +776,10 @@ app.post("/api/student/cancel-request", async (req, res) => {
 
     const newEntry = {
       fromDate: from,
-      toDate:   to,
+      toDate: to,
       daysCancelled: dayCount,
       reason,
-      status:      reason === "personal" ? "approved" : "pending",
+      status: reason === "personal" ? "approved" : "pending",
       submittedAt: new Date()
     };
 
@@ -913,10 +828,10 @@ app.get("/api/student/cancel-status", async (req, res) => {
     const { studentId } = req.query;
     if (!studentId) return res.status(400).json({ error: "studentId required" });
 
-    const key        = monthKey(new Date());
+    const key = monthKey(new Date());
     const studentDoc = await FoodCancel.findOne({ studentId });
 
-    const personalUsed    = studentDoc?.monthlyUsage?.get(key) || 0;
+    const personalUsed = studentDoc?.monthlyUsage?.get(key) || 0;
     const pendingOfficial = studentDoc
       ? studentDoc.cancellations.filter(c => c.reason === "official" && c.status === "pending").length
       : 0;
@@ -954,8 +869,8 @@ app.get("/api/student/coupon/today", async (req, res) => {
     const prefDoc = await Preference.findOne({ studentId });
     if (!prefDoc) return res.json({ hasCoupon: false, reason: "Preferences not set" });
 
-    const days       = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-    const todayKey   = days[today.getDay()];
+    const days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const todayKey = days[today.getDay()];
     const todayMeals = prefDoc.preferences[todayKey];
 
     if (!todayMeals) return res.json({ hasCoupon: false, reason: "No preference for today" });
@@ -963,11 +878,11 @@ app.get("/api/student/coupon/today", async (req, res) => {
     res.json({
       hasCoupon: true,
       couponData: {
-        name:   user.fullName || user.email,
-        room:   user.room   || "--",
+        name: user.fullName || user.email,
+        room: user.room || "--",
         hostel: user.hostel || "--",
-        date:   today.toISOString().split("T")[0],
-        meals:  { breakfast: todayMeals.breakfast, lunch: todayMeals.lunch, dinner: todayMeals.dinner }
+        date: today.toISOString().split("T")[0],
+        meals: { breakfast: todayMeals.breakfast, lunch: todayMeals.lunch, dinner: todayMeals.dinner }
       }
     });
   } catch (err) {
@@ -979,19 +894,19 @@ app.get("/api/student/coupon/today", async (req, res) => {
 // Vendor: get coupon summary for a given date
 app.get("/api/vendor/coupon-summary", async (req, res) => {
   try {
-    const date       = req.query.date || new Date().toISOString().split("T")[0];
+    const date = req.query.date || new Date().toISOString().split("T")[0];
     const targetDate = new Date(date);
     targetDate.setHours(0, 0, 0, 0);
 
-    const allUsers      = await User.find();
+    const allUsers = await User.find();
     const cancellations = await FoodCancel.find();
 
     const summary = {
       date,
       totalCoupons: 0,
       breakfast: { veg: 0, nonveg: 0 },
-      lunch:     { veg: 0, nonveg: 0 },
-      dinner:    { veg: 0, nonveg: 0 }
+      lunch: { veg: 0, nonveg: 0 },
+      dinner: { veg: 0, nonveg: 0 }
     };
 
     for (const user of allUsers) {
@@ -999,8 +914,8 @@ app.get("/api/vendor/coupon-summary", async (req, res) => {
       if (studentCancel && isDateCancelled(targetDate, studentCancel.cancellations)) continue;
 
       summary.totalCoupons++;
-      const pref    = await Preference.findOne({ studentId: user.email });
-      const dayKey  = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][targetDate.getDay()];
+      const pref = await Preference.findOne({ studentId: user.email });
+      const dayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][targetDate.getDay()];
       const dayPref = pref?.preferences?.[dayKey] || { breakfast: "veg", lunch: "veg", dinner: "veg" };
 
       ["breakfast", "lunch", "dinner"].forEach(slot => {
@@ -1028,11 +943,11 @@ app.get("/api/student/billing", async (req, res) => {
     if (!user) return res.status(404).json({ error: "User not found" });
 
     const today = new Date();
-    const bill  = await computeMonthlyBill(studentId, today.getFullYear(), today.getMonth());
+    const bill = await computeMonthlyBill(studentId, today.getFullYear(), today.getMonth());
     await upsertMonthBill(studentId, user.fullName || user.email, bill);
 
-    const billingDoc  = await StudentBilling.findOne({ studentId });
-    const grandTotal  = billingDoc ? billingDoc.monthlyBills.reduce((sum, b) => sum + b.amountDue, 0) : 0;
+    const billingDoc = await StudentBilling.findOne({ studentId });
+    const grandTotal = billingDoc ? billingDoc.monthlyBills.reduce((sum, b) => sum + b.amountDue, 0) : 0;
 
     res.json({ ...bill, grandTotal });
   } catch (err) {
@@ -1047,13 +962,13 @@ app.get("/api/admin/student-billing", async (req, res) => {
     const { studentId } = req.query;
     if (!studentId) return res.status(400).json({ error: "studentId required" });
 
-    const today       = new Date();
+    const today = new Date();
     const currentBill = await computeMonthlyBill(studentId, today.getFullYear(), today.getMonth());
     await upsertMonthBill(studentId, studentId, currentBill);
 
-    const billingDoc  = await StudentBilling.findOne({ studentId });
-    const allMonths   = billingDoc?.monthlyBills || [];
-    const grandTotal  = allMonths.reduce((sum, b) => sum + b.amountDue, 0);
+    const billingDoc = await StudentBilling.findOne({ studentId });
+    const allMonths = billingDoc?.monthlyBills || [];
+    const grandTotal = allMonths.reduce((sum, b) => sum + b.amountDue, 0);
 
     res.json({ studentId, currentMonth: currentBill, grandTotal, monthlyBreakdown: allMonths });
   } catch (err) {
@@ -1096,16 +1011,16 @@ app.get("/api/admin/billing/all", async (req, res) => {
 app.get("/api/admin/all-billing", async (req, res) => {
   try {
     const allUsers = await User.find();
-    const today    = new Date();
+    const today = new Date();
 
     const report = await Promise.all(allUsers.map(async (user) => {
       const studentId = user.email;
       const cancelDoc = await FoodCancel.findOne({ studentId });
-      const prefDoc   = await Preference.findOne({ studentId });
+      const prefDoc = await Preference.findOne({ studentId });
 
       const dateCandidates = [];
       if (cancelDoc?.createdAt) dateCandidates.push(new Date(cancelDoc.createdAt));
-      if (prefDoc?.createdAt)   dateCandidates.push(new Date(prefDoc.createdAt));
+      if (prefDoc?.createdAt) dateCandidates.push(new Date(prefDoc.createdAt));
 
       const earliest = dateCandidates.length > 0
         ? dateCandidates.reduce((a, b) => a < b ? a : b)
@@ -1126,7 +1041,7 @@ app.get("/api/admin/all-billing", async (req, res) => {
       return {
         studentId,
         name: user.fullName || user.email,
-        room: user.room    || "--",
+        room: user.room || "--",
         hostel: user.hostel || "--",
         grandTotal,
         currentMonthDue: monthlyBreakdown.at(-1)?.amountDue || 0,
@@ -1232,7 +1147,7 @@ app.get("/api/student/calendar", async (req, res) => {
     if (!studentDoc) return res.json({ cancelledDays: [], dataAvailable: true });
 
     const targetMonth = parseInt(month) - 1; // 0-indexed
-    const targetYear  = parseInt(year);
+    const targetYear = parseInt(year);
     const cancelledDays = [];
 
     studentDoc.cancellations.forEach(c => {
@@ -1274,7 +1189,7 @@ app.get("/api/student/feedback/status", async (req, res) => {
 app.post("/api/student/feedback", async (req, res) => {
   try {
     const { studentId, name, month, year, ratings, comment } = req.body;
-    
+
     // 1. Save/Update the student's feedback
     await VendorFeedback.findOneAndUpdate(
       { studentId },
@@ -1285,11 +1200,11 @@ app.post("/api/student/feedback", async (req, res) => {
     // 2. Sync Rating with Vendor Table
     // Find the student to know which hostel they are in
     const user = await User.findOne({ email: studentId });
-    
+
     if (user && user.hostel) {
       // Find the vendor assigned to this student's hostel
       const vendor = await Vendor.findOne({ hostel: user.hostel });
-      
+
       if (vendor) {
         // Find all students living in this specific hostel
         const hostelUsers = await User.find({ hostel: user.hostel });
@@ -1326,7 +1241,7 @@ app.post("/api/auth/forgot-password", async (req, res) => {
   if (!user) return res.json({ message: "User not found" });
 
   const token = crypto.randomBytes(32).toString("hex");
-  user.resetToken       = token;
+  user.resetToken = token;
   user.resetTokenExpiry = Date.now() + 3600000; // 1 hour
   await user.save();
 
@@ -1344,10 +1259,10 @@ app.post("/api/auth/forgot-password", async (req, res) => {
 
   try {
     const info = await transporter.sendMail({
-      from:    '"PMEC" <soumyaranjanmishra2048@gmail.com>',
-      to:      email,
+      from: '"PMEC" <soumyaranjanmishra2048@gmail.com>',
+      to: email,
       subject: "Reset Your PMEC Password",
-      html:    `<p>Click below to reset your password (valid for 1 hour):</p><a href="${resetLink}">Reset Password</a>`
+      html: `<p>Click below to reset your password (valid for 1 hour):</p><a href="${resetLink}">Reset Password</a>`
     });
     console.log("MAIL SENT:", info.messageId);
     res.json({ message: "Reset link sent" });
@@ -1365,8 +1280,8 @@ app.post("/api/auth/reset-password", async (req, res) => {
   const user = await User.findOne({ resetToken: token, resetTokenExpiry: { $gt: Date.now() } });
   if (!user) return res.status(400).json({ message: "Invalid or expired token" });
 
-  user.password         = newPassword;
-  user.resetToken       = undefined;
+  user.password = newPassword;
+  user.resetToken = undefined;
   user.resetTokenExpiry = undefined;
   await user.save();
 
@@ -1389,12 +1304,12 @@ app.post("/api/admin/sync-students", async (req, res) => {
       await User.findOneAndUpdate(
         { email: s.email },
         {
-          email:    s.email,
+          email: s.email,
           password: s.password || "Password@123",
           fullName: s.name,
-          room:     s.room    || "",
-          hostel:   s.hostel  || "",
-          phone:    s.phone   || ""
+          room: s.room || "",
+          hostel: s.hostel || "",
+          phone: s.phone || ""
         },
         { upsert: true, new: true }
       );
@@ -1429,8 +1344,8 @@ app.get("/api/vendor/today-meals", async (req, res) => {
 
     const meals = {
       breakfast: { totalStudents: 0, vegCount: 0, nonVegCount: 0, hasNonVeg: true },
-      lunch:     { totalStudents: 0, vegCount: 0, nonVegCount: 0, hasNonVeg: true },
-      dinner:    { totalStudents: 0, vegCount: 0, nonVegCount: 0, hasNonVeg: true }
+      lunch: { totalStudents: 0, vegCount: 0, nonVegCount: 0, hasNonVeg: true },
+      dinner: { totalStudents: 0, vegCount: 0, nonVegCount: 0, hasNonVeg: true }
     };
 
     const allUsers = await User.find();
@@ -1440,7 +1355,7 @@ app.get("/api/vendor/today-meals", async (req, res) => {
     for (const user of allUsers) {
       const cancelDoc = allCancellations.find(c => c.studentId === user.email);
       if (cancelDoc && isDateCancelled(today, cancelDoc.cancellations)) {
-        continue; 
+        continue;
       }
 
       const prefDoc = allPreferences.find(p => p.studentId === user.email);
@@ -1448,7 +1363,7 @@ app.get("/api/vendor/today-meals", async (req, res) => {
 
       ["breakfast", "lunch", "dinner"].forEach(slot => {
         meals[slot].totalStudents++;
-        
+
         const choice = dayPref[slot] || "veg";
         if (choice.toLowerCase() === "non-veg" || choice.toLowerCase() === "nonveg") {
           meals[slot].nonVegCount++;
@@ -1526,7 +1441,7 @@ app.get("/api/vendor/rating", async (req, res) => {
 app.get("/api/vendor/billing", async (req, res) => {
   try {
     const { month } = req.query; // Expects format "YYYY-MM"
-    
+
     if (!month) {
       return res.status(400).json({ error: "Month parameter is required (YYYY-MM)" });
     }
@@ -1552,7 +1467,7 @@ app.get("/api/vendor/billing", async (req, res) => {
         totalStudents++;
         totalMeals += monthBill.totalMeals;
         totalAmount += monthBill.amountDue;
-        
+
         // Grab the static amountPerMeal and label from the first record we find
         if (amountPerMeal === 0) {
           amountPerMeal = monthBill.amountPerMeal;
